@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Miso and the Missing Moonfish — a tiny point &amp; click adventure</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif;
+    background: #1b1035;
+    color: #fdf6e3;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; padding: 10px;
+    background-image: radial-gradient(ellipse at 50% 30%, #2c1a56 0%, #1b1035 70%);
+  }
+  #game { width: min(960px, 98vw); }
+  #title-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 4px 6px 8px;
+  }
+  #title-bar h1 { font-size: 20px; letter-spacing: .5px; color: #ffd97a; text-shadow: 0 2px 0 #7a4b12; }
+  #title-bar .btns { display: flex; gap: 8px; }
+  button.ui {
+    font: inherit; font-size: 14px; cursor: pointer;
+    background: #3a2566; color: #ffe9b0; border: 2px solid #ffd97a; border-radius: 20px;
+    padding: 4px 14px;
+  }
+  button.ui:hover { background: #4d3385; }
+  #stage {
+    position: relative; width: 100%; aspect-ratio: 16 / 9;
+    border: 4px solid #ffd97a; border-radius: 14px; overflow: hidden;
+    background: #000; box-shadow: 0 12px 40px rgba(0,0,0,.6);
+    user-select: none;
+  }
+  .scene { position: absolute; inset: 0; display: none; }
+  .scene.active { display: block; }
+  .scene svg.bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hotspot {
+    position: absolute; cursor: pointer; border-radius: 12px;
+    border: 2px solid transparent;
+  }
+  .hotspot:hover { border-color: rgba(255,217,122,.85); background: rgba(255,217,122,.13); }
+  .hotspot .tag {
+    position: absolute; left: 50%; top: -8px; transform: translate(-50%,-100%);
+    background: #241547; color: #ffe9b0; font-size: 13px; padding: 2px 10px;
+    border-radius: 12px; border: 1px solid #ffd97a; white-space: nowrap;
+    opacity: 0; pointer-events: none; transition: opacity .15s;
+  }
+  .hotspot:hover .tag { opacity: 1; }
+  .nav-arrow {
+    position: absolute; bottom: 10px; width: 54px; height: 54px; border-radius: 50%;
+    background: rgba(36,21,71,.85); border: 2px solid #ffd97a; color: #ffd97a;
+    font-size: 26px; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    z-index: 5;
+  }
+  .nav-arrow:hover { background: rgba(77,51,133,.9); }
+  .nav-arrow.right { right: 12px; }
+  .nav-arrow.left { left: 12px; }
+  #dialog {
+    margin-top: 10px; min-height: 86px; cursor: pointer;
+    background: #241547; border: 3px solid #ffd97a; border-radius: 14px;
+    padding: 12px 16px; font-size: 17px; line-height: 1.45;
+  }
+  #dialog .who { color: #8be0ff; font-weight: bold; margin-right: 6px; }
+  #dialog .more { float: right; color: #ffd97a; font-size: 13px; animation: bob 1s infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0);} 50% { transform: translateY(3px);} }
+  #inv {
+    margin-top: 10px; display: flex; gap: 8px; align-items: center; min-height: 64px;
+    background: rgba(36,21,71,.7); border: 2px solid #5b4396; border-radius: 14px; padding: 8px 12px;
+  }
+  #inv .label { font-size: 13px; color: #cbb8ff; margin-right: 2px; }
+  .slot {
+    width: 52px; height: 52px; border-radius: 12px; cursor: pointer;
+    background: #170d33; border: 2px solid #5b4396;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .slot .ic { font-size: 24px; line-height: 1; }
+  .slot .nm { font-size: 8.5px; color: #cbb8ff; margin-top: 2px; text-align: center; }
+  .slot.sel { border-color: #ffd97a; background: #3a2566; box-shadow: 0 0 10px rgba(255,217,122,.7); }
+  #inv .empty-note { color: #8d7bb8; font-size: 14px; }
+  .overlay {
+    position: absolute; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center; flex-direction: column; text-align: center;
+    background: rgba(20,10,45,.88); padding: 30px;
+  }
+  .overlay.show { display: flex; }
+  .overlay h2 { color: #ffd97a; font-size: 34px; margin-bottom: 12px; text-shadow: 0 3px 0 #7a4b12; }
+  .overlay p { font-size: 17px; line-height: 1.55; max-width: 560px; margin-bottom: 14px; }
+  .overlay .big { font-size: 54px; margin-bottom: 8px; }
+  .wag { transform-origin: 50% 90%; animation: wag 0.5s infinite alternate ease-in-out; }
+  @keyframes wag { from { transform: rotate(-4deg);} to { transform: rotate(5deg);} }
+  .bobbing { animation: bob 2.2s infinite ease-in-out; }
+  .twinkle { animation: tw 1.6s infinite alternate; }
+  @keyframes tw { from { opacity: .25;} to { opacity: 1;} }
+  .beam { transform-origin: 0 0; animation: sweep 7s infinite linear; }
+  @keyframes sweep { from { transform: rotate(-16deg);} to { transform: rotate(16deg);} }
+  #footer { text-align: center; color: #8d7bb8; font-size: 12.5px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="title-bar">
+    <h1>🐾 Miso and the Missing Moonfish</h1>
+    <div class="btns">
+      <button class="ui" id="hintBtn">💡 Hint</button>
+      <button class="ui" id="restartBtn">↺ Restart</button>
+    </div>
+  </div>
+
+  <div id="stage">
+
+    <!-- ============ SCENE 1 : THE PIER ============ -->
+    <div class="scene active" id="scene-pier">
+      <svg class="bg" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+        <rect width="960" height="540" fill="#2e1a5e"/>
+        <rect width="960" height="300" fill="#4a2a7a"/>
+        <rect y="180" width="960" height="130" fill="#7a3d7e"/>
+        <circle cx="830" cy="105" r="46" fill="#ffe9b0"/>
+        <circle cx="830" cy="105" r="60" fill="#ffe9b0" opacity=".18"/>
+        <g fill="#fff">
+          <circle class="twinkle" cx="90" cy="60" r="2.4"/><circle class="twinkle" cx="230" cy="120" r="1.8"/>
+          <circle class="twinkle" cx="420" cy="50" r="2.2"/><circle class="twinkle" cx="600" cy="95" r="1.6"/>
+          <circle class="twinkle" cx="150" cy="170" r="1.7"/><circle class="twinkle" cx="700" cy="40" r="2"/>
+        </g>
+        <path d="M0 318 Q 480 296 960 318 L960 540 L0 540 Z" fill="#274b8f"/>
+        <path d="M0 340 Q 240 328 480 340 T 960 340" stroke="#5f8fe0" stroke-width="5" fill="none" opacity=".6"/>
+        <path d="M0 386 Q 240 374 480 386 T 960 386" stroke="#5f8fe0" stroke-width="4" fill="none" opacity=".45"/>
+        <path d="M0 440 Q 240 428 480 440 T 960 440" stroke="#5f8fe0" stroke-width="4" fill="none" opacity=".3"/>
+        <!-- distant lighthouse silhouette -->
+        <g opacity=".85">
+          <path d="M52 318 L66 190 L96 190 L110 318 Z" fill="#1d1240"/>
+          <rect x="60" y="160" width="42" height="32" rx="4" fill="#1d1240"/>
+          <circle id="pier-lamp" cx="81" cy="176" r="7" fill="#574a7a"/>
+        </g>
+        <!-- pier deck -->
+        <rect y="430" width="960" height="110" fill="#6e4520"/>
+        <g stroke="#57350f" stroke-width="4">
+          <line x1="0" y1="462" x2="960" y2="462"/><line x1="0" y1="496" x2="960" y2="496"/>
+        </g>
+        <g fill="#57350f"><rect x="120" y="380" width="18" height="60"/><rect x="470" y="380" width="18" height="60"/><rect x="800" y="380" width="18" height="60"/></g>
+        <!-- little boat -->
+        <g>
+          <path d="M600 428 L716 428 L692 462 L626 462 Z" fill="#a03d5c"/>
+          <rect x="652" y="392" width="8" height="38" fill="#57350f"/>
+          <path d="M660 394 L696 424 L660 424 Z" fill="#ffe9b0"/>
+          <circle cx="630" cy="414" r="7" fill="#ffd97a" class="twinkle"/>
+        </g>
+        <!-- crate -->
+        <g><rect x="238" y="356" width="86" height="76" rx="6" fill="#8a5a28"/><rect x="238" y="388" width="86" height="10" fill="#6e4520"/><rect x="276" y="356" width="10" height="76" fill="#6e4520"/></g>
+        <!-- fishing rod leaning on crate -->
+        <g id="svg-rod">
+          <line x1="330" y1="436" x2="428" y2="318" stroke="#3a2410" stroke-width="6" stroke-linecap="round"/>
+          <path d="M428 318 Q 470 350 452 402" stroke="#cfd8ff" stroke-width="2" fill="none"/>
+          <circle cx="452" cy="406" r="5" fill="#ff6b81"/>
+        </g>
+        <!-- bucket -->
+        <g id="svg-bucket">
+          <path d="M742 396 L806 396 L796 446 L752 446 Z" fill="#4f9ec4"/>
+          <path d="M742 396 Q 774 372 806 396" stroke="#cfd8ff" stroke-width="4" fill="none"/>
+          <ellipse cx="774" cy="397" rx="32" ry="6" fill="#7fc4e8"/>
+        </g>
+        <!-- pelican on a post -->
+        <g>
+          <rect x="872" y="352" width="14" height="84" fill="#57350f"/>
+          <ellipse cx="880" cy="330" rx="34" ry="26" fill="#f4f1e6"/>
+          <circle cx="906" cy="312" r="15" fill="#f4f1e6"/>
+          <path d="M918 308 L958 322 L920 328 Z" fill="#ffb347"/>
+          <circle cx="910" cy="309" r="3" fill="#222"/>
+          <path d="M852 322 Q 838 300 856 292 Q 868 306 862 326 Z" fill="#e8e2cf"/>
+        </g>
+        <!-- Miso the cat -->
+        <g class="bobbing">
+          <ellipse cx="180" cy="428" rx="34" ry="24" fill="#f59e4c"/>
+          <circle cx="206" cy="404" r="19" fill="#f59e4c"/>
+          <path d="M192 392 L188 372 L204 384 Z" fill="#f59e4c"/><path d="M214 384 L228 370 L230 392 Z" fill="#f59e4c"/>
+          <path d="M192 390 L190 378 L200 386 Z" fill="#ffb3c1"/><path d="M216 384 L226 376 L227 390 Z" fill="#ffb3c1"/>
+          <circle cx="200" cy="402" r="3" fill="#222"/><circle cx="216" cy="402" r="3" fill="#222"/>
+          <path d="M206 410 Q 209 413 212 410" stroke="#222" stroke-width="2" fill="none"/>
+          <path d="M148 430 Q 122 424 128 402" stroke="#f59e4c" stroke-width="9" fill="none" stroke-linecap="round"/>
+          <rect x="188" y="388" width="38" height="10" rx="5" fill="#274b8f"/>
+          <circle cx="207" cy="393" r="4.5" fill="#ffd97a"/>
+        </g>
+      </svg>
+      <div class="hotspot" id="hs-rod"    style="left:33%;top:56%;width:13%;height:26%"><span class="tag">Fishing rod</span></div>
+      <div class="hotspot" id="hs-bucket" style="left:76%;top:70%;width:10%;height:14%"><span class="tag">Bucket</span></div>
+      <div class="hotspot" id="hs-water"  style="left:30%;top:60%;width:32%;height:20%"><span class="tag">The sea</span></div>
+      <div class="hotspot" id="hs-pelican" style="left:86%;top:52%;width:12%;height:22%"><span class="tag">Captain Beak, the pelican</span></div>
+      <div class="hotspot" id="hs-crate"  style="left:24%;top:64%;width:11%;height:17%"><span class="tag">Crate</span></div>
+      <div class="hotspot" id="hs-boat"   style="left:61%;top:70%;width:14%;height:16%"><span class="tag">Lantern boat</span></div>
+      <div class="nav-arrow right" id="nav-pier-alley" title="To the market alley">➜</div>
+    </div>
+
+    <!-- ============ SCENE 2 : MARKET ALLEY ============ -->
+    <div class="scene" id="scene-alley">
+      <svg class="bg" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+        <rect width="960" height="540" fill="#33205f"/>
+        <rect x="0" y="0" width="300" height="430" fill="#5b3a75"/>
+        <rect x="660" y="0" width="300" height="430" fill="#54336e"/>
+        <g fill="#ffd97a" opacity=".85">
+          <rect x="60" y="80" width="52" height="66" rx="6"/><rect x="170" y="80" width="52" height="66" rx="6"/>
+          <rect x="740" y="80" width="52" height="66" rx="6"/><rect x="850" y="80" width="52" height="66" rx="6"/>
+        </g>
+        <g stroke="#241547" stroke-width="5">
+          <line x1="86" y1="80" x2="86" y2="146"/><line x1="60" y1="113" x2="112" y2="113"/>
+          <line x1="196" y1="80" x2="196" y2="146"/><line x1="170" y1="113" x2="222" y2="113"/>
+          <line x1="766" y1="80" x2="766" y2="146"/><line x1="740" y1="113" x2="792" y2="113"/>
+          <line x1="876" y1="80" x2="876" y2="146"/><line x1="850" y1="113" x2="902" y2="113"/>
+        </g>
+        <!-- string lanterns -->
+        <path d="M0 40 Q 480 120 960 40" stroke="#170d33" stroke-width="4" fill="none"/>
+        <g>
+          <circle cx="180" cy="66" r="14" fill="#ff8fa3"/><circle cx="330" cy="82" r="14" fill="#ffd97a"/>
+          <circle cx="480" cy="88" r="14" fill="#8be0ff"/><circle cx="630" cy="82" r="14" fill="#b5e48c"/>
+          <circle cx="780" cy="66" r="14" fill="#ffb347"/>
+          <g fill="#fff" opacity=".35"><circle cx="180" cy="66" r="20"/><circle cx="480" cy="88" r="20"/><circle cx="780" cy="66" r="20"/></g>
+        </g>
+        <!-- ground -->
+        <path d="M0 430 L960 430 L960 540 L0 540 Z" fill="#3d2a63"/>
+        <path d="M300 430 L660 430 L760 540 L200 540 Z" fill="#4a3577"/>
+        <!-- crab stall -->
+        <g>
+          <rect x="70" y="330" width="240" height="16" rx="6" fill="#8a5a28"/>
+          <rect x="86" y="346" width="14" height="86" fill="#6e4520"/><rect x="280" y="346" width="14" height="86" fill="#6e4520"/>
+          <path d="M56 330 L324 330 L286 282 L94 282 Z" fill="#c94f6d"/>
+          <path d="M56 330 L324 330 L310 306 L70 306 Z" fill="#e0687f"/>
+          <g><circle cx="130" cy="318" r="13" fill="#7ec850"/><circle cx="168" cy="316" r="13" fill="#a5d66d"/><circle cx="206" cy="318" r="13" fill="#7ec850"/><circle cx="244" cy="316" r="13" fill="#a5d66d"/></g>
+          <!-- Madame Crab -->
+          <g class="bobbing">
+            <ellipse cx="196" cy="252" rx="40" ry="26" fill="#e2574c"/>
+            <circle cx="182" cy="228" r="6" fill="#fff"/><circle cx="210" cy="228" r="6" fill="#fff"/>
+            <circle cx="182" cy="229" r="3" fill="#222"/><circle cx="210" cy="229" r="3" fill="#222"/>
+            <path d="M170 252 Q 196 264 222 252" stroke="#7e241c" stroke-width="3" fill="none"/>
+            <circle cx="146" cy="240" r="14" fill="#e2574c"/><circle cx="246" cy="240" r="14" fill="#e2574c"/>
+            <path d="M160 268 L150 284 M176 272 L170 288 M216 272 L222 288 M232 268 L242 284" stroke="#e2574c" stroke-width="6" stroke-linecap="round"/>
+            <path d="M176 210 Q 196 196 216 210 L210 220 L182 220 Z" fill="#ffd97a"/>
+          </g>
+        </g>
+        <!-- dog blocking the path -->
+        <g id="svg-dog">
+          <ellipse cx="700" cy="392" rx="52" ry="34" fill="#c9a06a"/>
+          <circle cx="748" cy="362" r="26" fill="#c9a06a"/>
+          <path d="M730 344 L722 318 L744 334 Z" fill="#c9a06a"/><path d="M758 338 L768 314 L776 342 Z" fill="#c9a06a"/>
+          <circle cx="740" cy="358" r="3.6" fill="#222"/><circle cx="760" cy="358" r="3.6" fill="#222"/>
+          <ellipse cx="752" cy="372" rx="7" ry="5" fill="#7a4b12"/>
+          <g id="dog-collar"><rect x="722" y="376" width="52" height="11" rx="5" fill="#c0392b"/><circle cx="748" cy="392" r="7" fill="#ffd97a" stroke="#a67c00" stroke-width="2"/></g>
+          <g class="wag"><path d="M652 384 Q 618 372 626 344" stroke="#c9a06a" stroke-width="11" fill="none" stroke-linecap="round"/></g>
+          <path d="M664 420 L664 438 M736 420 L736 438" stroke="#c9a06a" stroke-width="10" stroke-linecap="round"/>
+        </g>
+        <g id="svg-dogfood" style="display:none">
+          <ellipse cx="700" cy="440" rx="30" ry="9" fill="#4f9ec4"/>
+          <path d="M676 440 Q 700 424 724 440 Z" fill="#ff9fb0"/>
+        </g>
+        <!-- Miso -->
+        <g class="bobbing">
+          <ellipse cx="430" cy="452" rx="32" ry="22" fill="#f59e4c"/>
+          <circle cx="454" cy="430" r="18" fill="#f59e4c"/>
+          <path d="M441 418 L437 399 L452 410 Z" fill="#f59e4c"/><path d="M461 410 L474 397 L476 418 Z" fill="#f59e4c"/>
+          <circle cx="448" cy="428" r="2.8" fill="#222"/><circle cx="463" cy="428" r="2.8" fill="#222"/>
+          <path d="M398 454 Q 374 448 380 428" stroke="#f59e4c" stroke-width="8" fill="none" stroke-linecap="round"/>
+          <rect x="437" y="414" width="35" height="9" rx="4.5" fill="#274b8f"/><circle cx="454" cy="418" r="4" fill="#ffd97a"/>
+        </g>
+      </svg>
+      <div class="hotspot" id="hs-crab"  style="left:12%;top:36%;width:18%;height:22%"><span class="tag">Madame Crab</span></div>
+      <div class="hotspot" id="hs-stall" style="left:6%;top:58%;width:27%;height:24%"><span class="tag">Fruit stall</span></div>
+      <div class="hotspot" id="hs-dog"   style="left:64%;top:56%;width:17%;height:28%"><span class="tag">A very round dog</span></div>
+      <div class="nav-arrow left" id="nav-alley-pier" title="Back to the pier">⬅</div>
+      <div class="nav-arrow right" id="nav-alley-light" title="To the lighthouse">➜</div>
+    </div>
+
+    <!-- ============ SCENE 3 : LIGHTHOUSE EXTERIOR ============ -->
+    <div class="scene" id="scene-light">
+      <svg class="bg" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+        <rect width="960" height="540" fill="#241547"/>
+        <g fill="#fff"><circle class="twinkle" cx="120" cy="70" r="2.2"/><circle class="twinkle" cx="330" cy="40" r="1.8"/><circle class="twinkle" cx="620" cy="80" r="2.2"/><circle class="twinkle" cx="880" cy="50" r="1.8"/><circle class="twinkle" cx="520" cy="130" r="1.6"/></g>
+        <circle cx="120" cy="80" r="30" fill="#f4f1e6"/><circle cx="108" cy="72" r="26" fill="#241547"/>
+        <!-- hill -->
+        <path d="M0 470 Q 320 380 620 430 Q 830 460 960 430 L960 540 L0 540 Z" fill="#2f5d3a"/>
+        <path d="M380 540 L470 428 L560 428 L640 540 Z" fill="#8a7a5c"/>
+        <!-- lighthouse -->
+        <g>
+          <path d="M596 430 L624 130 L716 130 L744 430 Z" fill="#f4f1e6"/>
+          <path d="M610 330 L730 330 L738 396 L602 396 Z" fill="#c94f6d"/>
+          <path d="M618 236 L722 236 L728 292 L612 292 Z" fill="#c94f6d"/>
+          <rect x="614" y="98" width="112" height="34" rx="8" fill="#33272a"/>
+          <rect x="636" y="66" width="68" height="36" rx="6" fill="#241547"/>
+          <circle id="light-lamp" cx="670" cy="84" r="13" fill="#574a7a"/>
+          <rect x="628" y="56" width="84" height="10" rx="5" fill="#c94f6d"/>
+          <path d="M640 430 L640 356 Q 670 336 700 356 L700 430 Z" fill="#6e4520"/>
+          <circle id="door-knob" cx="690" cy="396" r="6" fill="#8d7bb8"/>
+          <rect x="652" y="240" width="30" height="40" rx="14" fill="#ffd97a" opacity=".8"/>
+        </g>
+        <!-- bushes & flowers -->
+        <g fill="#3c7048"><circle cx="520" cy="440" r="26"/><circle cx="556" cy="452" r="20"/><circle cx="790" cy="448" r="28"/><circle cx="826" cy="458" r="18"/></g>
+        <g fill="#ff8fa3"><circle cx="516" cy="432" r="5"/><circle cx="548" cy="446" r="5"/><circle cx="786" cy="440" r="5"/><circle cx="820" cy="452" r="5"/></g>
+        <g fill="#ffd97a"><circle cx="532" cy="452" r="4"/><circle cx="802" cy="458" r="4"/></g>
+        <!-- Miso -->
+        <g class="bobbing">
+          <ellipse cx="300" cy="472" rx="32" ry="22" fill="#f59e4c"/>
+          <circle cx="324" cy="450" r="18" fill="#f59e4c"/>
+          <path d="M311 438 L307 419 L322 430 Z" fill="#f59e4c"/><path d="M331 430 L344 417 L346 438 Z" fill="#f59e4c"/>
+          <circle cx="318" cy="448" r="2.8" fill="#222"/><circle cx="333" cy="448" r="2.8" fill="#222"/>
+          <path d="M268 474 Q 244 468 250 448" stroke="#f59e4c" stroke-width="8" fill="none" stroke-linecap="round"/>
+          <rect x="307" y="434" width="35" height="9" rx="4.5" fill="#274b8f"/><circle cx="324" cy="438" r="4" fill="#ffd97a"/>
+        </g>
+      </svg>
+      <div class="hotspot" id="hs-door"   style="left:65%;top:62%;width:9%;height:20%"><span class="tag">Lighthouse door</span></div>
+      <div class="hotspot" id="hs-window" style="left:66%;top:43%;width:5%;height:9%"><span class="tag">Window</span></div>
+      <div class="hotspot" id="hs-bush"   style="left:52%;top:78%;width:12%;height:14%"><span class="tag">Flower bush</span></div>
+      <div class="nav-arrow left" id="nav-light-alley" title="Back to the alley">⬅</div>
+    </div>
+
+    <!-- ============ SCENE 4 : LIGHTHOUSE INTERIOR ============ -->
+    <div class="scene" id="scene-inside">
+      <svg class="bg" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+        <rect width="960" height="540" fill="#1d1436"/>
+        <path d="M120 540 L300 0 L660 0 L840 540 Z" fill="#2c1e52"/>
+        <g stroke="#3d2a63" stroke-width="6"><line x1="180" y1="380" x2="780" y2="380"/><line x1="230" y1="230" x2="730" y2="230"/></g>
+        <!-- round window with moon -->
+        <circle cx="480" cy="110" r="56" fill="#10102e"/>
+        <circle cx="480" cy="110" r="56" fill="none" stroke="#ffd97a" stroke-width="7"/>
+        <circle cx="496" cy="98" r="24" fill="#f4f1e6"/>
+        <g fill="#fff"><circle class="twinkle" cx="452" cy="88" r="2"/><circle class="twinkle" cx="516" cy="128" r="1.8"/><circle class="twinkle" cx="446" cy="126" r="1.6"/></g>
+        <!-- shelf with oil can -->
+        <g>
+          <rect x="128" y="300" width="180" height="12" rx="5" fill="#8a5a28"/>
+          <g id="svg-oil">
+            <path d="M196 300 L196 268 L228 268 L228 300 Z" fill="#7fb069"/>
+            <path d="M228 274 L252 258 L258 268 L232 286 Z" fill="#7fb069"/>
+            <rect x="204" y="254" width="12" height="14" rx="3" fill="#588157"/>
+            <circle cx="212" cy="284" r="7" fill="#ffd97a"/>
+          </g>
+          <rect x="140" y="272" width="26" height="28" rx="4" fill="#c94f6d"/>
+          <rect x="262" y="278" width="34" height="22" rx="4" fill="#4f9ec4"/>
+        </g>
+        <!-- spiral stair hint -->
+        <g fill="#3d2a63"><path d="M700 540 L760 380 L800 380 L830 540 Z"/><path d="M742 330 L788 330 L806 380 L724 380 Z"/></g>
+        <!-- the great tank -->
+        <g>
+          <rect x="392" y="330" width="176" height="150" rx="16" fill="#274b8f"/>
+          <rect x="404" y="342" width="152" height="110" rx="12" fill="#7fc4e8" opacity=".55"/>
+          <g stroke="#a8d8ff" stroke-width="3" opacity=".6"><line x1="420" y1="452" x2="420" y2="356"/><line x1="480" y1="452" x2="480" y2="356"/><line x1="540" y1="452" x2="540" y2="356"/></g>
+          <g id="svg-fish" class="bobbing" style="display:none">
+            <ellipse cx="480" cy="398" rx="34" ry="20" fill="#ffe066"/>
+            <path d="M512 398 L536 382 L536 414 Z" fill="#ffd43b"/>
+            <circle cx="464" cy="394" r="4" fill="#222"/>
+            <path d="M470 388 Q 480 378 492 388" stroke="#ffd43b" stroke-width="5" fill="none"/>
+            <g fill="#fff"><circle cx="452" cy="372" r="3.4"/><circle cx="440" cy="356" r="2.6"/><circle cx="502" cy="366" r="2.8"/></g>
+            <ellipse cx="480" cy="398" rx="44" ry="28" fill="#ffe066" opacity=".22"/>
+          </g>
+          <g id="svg-lid">
+            <rect x="384" y="308" width="192" height="24" rx="10" fill="#57606a"/>
+            <rect x="462" y="292" width="36" height="18" rx="6" fill="#57606a"/>
+          </g>
+          <rect x="392" y="480" width="176" height="12" rx="6" fill="#1d3560"/>
+        </g>
+        <!-- crank -->
+        <g id="svg-crank">
+          <circle cx="636" cy="404" r="17" fill="#57606a"/>
+          <line x1="636" y1="404" x2="668" y2="372" stroke="#57606a" stroke-width="9" stroke-linecap="round"/>
+          <circle cx="672" cy="368" r="9" fill="#c94f6d"/>
+          <g id="svg-rust" fill="#b5651d" opacity=".8"><circle cx="628" cy="396" r="6"/><circle cx="646" cy="414" r="5"/><circle cx="660" cy="380" r="4"/></g>
+        </g>
+        <!-- rug + Miso -->
+        <ellipse cx="480" cy="510" rx="240" ry="22" fill="#5b2a4a"/>
+        <g class="bobbing">
+          <ellipse cx="238" cy="472" rx="32" ry="22" fill="#f59e4c"/>
+          <circle cx="262" cy="450" r="18" fill="#f59e4c"/>
+          <path d="M249 438 L245 419 L260 430 Z" fill="#f59e4c"/><path d="M269 430 L282 417 L284 438 Z" fill="#f59e4c"/>
+          <circle cx="256" cy="448" r="2.8" fill="#222"/><circle cx="271" cy="448" r="2.8" fill="#222"/>
+          <path d="M206 474 Q 182 468 188 448" stroke="#f59e4c" stroke-width="8" fill="none" stroke-linecap="round"/>
+          <rect x="245" y="434" width="35" height="9" rx="4.5" fill="#274b8f"/><circle cx="262" cy="438" r="4" fill="#ffd97a"/>
+        </g>
+      </svg>
+      <div class="hotspot" id="hs-shelf" style="left:12%;top:46%;width:20%;height:14%"><span class="tag">Shelf</span></div>
+      <div class="hotspot" id="hs-tank"  style="left:39%;top:52%;width:20%;height:34%"><span class="tag">The great tank</span></div>
+      <div class="hotspot" id="hs-crank" style="left:63%;top:62%;width:10%;height:16%"><span class="tag">Old crank</span></div>
+      <div class="hotspot" id="hs-moonwin" style="left:44%;top:8%;width:12%;height:22%"><span class="tag">Round window</span></div>
+      <div class="nav-arrow left" id="nav-inside-light" title="Back outside">⬅</div>
+    </div>
+
+    <!-- ============ INTRO OVERLAY ============ -->
+    <div class="overlay show" id="intro">
+      <div class="big">🐱🔍</div>
+      <h2>Miso and the Missing Moonfish</h2>
+      <p>Tonight is the <b>Lantern Festival</b>, and the lighthouse is dark. Someone has taken the
+      <b>Moonfish</b> — the glowing fish whose light guides the lantern boats home!</p>
+      <p>You are <b>Miso</b>, the harbour's smallest (and fluffiest) detective.
+      Click things to look at them. Click an item in your bag, then click where to use it.
+      Find the Moonfish and bring it back to the sea before the festival begins!</p>
+      <button class="ui" id="startBtn" style="font-size:18px;padding:10px 28px">Start investigating ▶</button>
+    </div>
+
+    <!-- ============ ENDING OVERLAY ============ -->
+    <div class="overlay" id="ending">
+      <svg width="300" height="170" viewBox="0 0 300 170">
+        <rect width="300" height="170" fill="#241547"/>
+        <g fill="#fff"><circle class="twinkle" cx="30" cy="26" r="2"/><circle class="twinkle" cx="260" cy="20" r="2"/><circle class="twinkle" cx="210" cy="52" r="1.6"/><circle class="twinkle" cx="70" cy="60" r="1.6"/></g>
+        <g class="beam" style="transform-origin:150px 62px"><path d="M150 62 L292 30 L292 84 Z" fill="#ffe9b0" opacity=".35"/></g>
+        <path d="M138 150 L146 62 L154 62 L162 150 Z" fill="#f4f1e6"/>
+        <path d="M141 108 L159 108 L161 128 L139 128 Z" fill="#c94f6d"/>
+        <rect x="140" y="48" width="20" height="16" rx="3" fill="#33272a"/>
+        <circle cx="150" cy="56" r="6" fill="#ffe066"/>
+        <path d="M0 150 Q 150 138 300 150 L300 170 L0 170 Z" fill="#274b8f"/>
+        <ellipse cx="96" cy="152" rx="16" ry="7" fill="#ffe066"/>
+        <path d="M110 152 L124 144 L124 158 Z" fill="#ffd43b"/>
+      </svg>
+      <h2>The harbour glows again! 🎉</h2>
+      <p id="endingText">The Moonfish slips into the waves, brighter than ever. The lighthouse beam sweeps the bay,
+      the lantern boats drift home, and the festival begins. Captain Beak declares it
+      "the finest detective work this side of the sardine tin."</p>
+      <p><b>Case closed. Well done, Detective Miso!</b></p>
+      <button class="ui" id="againBtn" style="font-size:17px;padding:9px 24px">Play again ↺</button>
+    </div>
+
+  </div>
+
+  <div id="dialog"><span class="who">Miso:</span><span id="dialogText">…</span><span class="more" id="moreMark" style="display:none">▼ click</span></div>
+  <div id="inv"><span class="label">🎒 Bag:</span><span class="empty-note" id="invEmpty">empty — for now!</span></div>
+  <div id="footer">A tiny point &amp; click adventure · click to explore · click an item, then click where to use it · works fully offline</div>
+</div>
+
+<script>
+"use strict";
+/* ================= Miso and the Missing Moonfish ================= */
+var ITEMS = {
+  rod:     { name: "Fishing rod",  icon: "🎣" },
+  sardine: { name: "Sardine",      icon: "🐟" },
+  bucket:  { name: "Bucket",       icon: "🪣" },
+  key:     { name: "Brass key",    icon: "🗝️" },
+  oil:     { name: "Oil can",      icon: "🛢️" },
+  fish:    { name: "Moonfish!",    icon: "🌕🐠" }
+};
+
+var S; // game state
+function resetState() {
+  S = {
+    scene: "pier",
+    inv: [],
+    sel: null,
+    f: { // story flags
+      rodTaken: false, fished: false, bucketTaken: false,
+      dogFed: false, keyTaken: false, doorOpen: false, entered: false,
+      oilTaken: false, oiled: false, lidOpen: false, fishTaken: false,
+      pelicanTalks: 0, crabTalks: 0, finished: false
+    }
+  };
+}
+resetState();
+
+function $(id) { return document.getElementById(id); }
+function has(item) { return S.inv.indexOf(item) >= 0; }
+
+/* ---------- dialogue ---------- */
+var queue = [];
+function say(lines) {
+  if (typeof lines === "string") lines = [lines];
+  queue = queue.concat(lines);
+  if (queue.length === lines.length) nextLine();
+}
+function nextLine() {
+  if (!queue.length) { $("moreMark").style.display = "none"; return; }
+  var line = queue.shift();
+  var parts = line.split("|");
+  if (parts.length > 1) {
+    document.querySelector("#dialog .who").textContent = parts[0] + ":";
+    $("dialogText").textContent = parts.slice(1).join("|");
+  } else {
+    document.querySelector("#dialog .who").textContent = "Miso:";
+    $("dialogText").textContent = line;
+  }
+  $("moreMark").style.display = queue.length ? "inline" : "none";
+}
+$("dialog").addEventListener("click", function () { if (queue.length) nextLine(); });
+
+/* ---------- inventory ---------- */
+function addItem(item) {
+  if (!has(item)) S.inv.push(item);
+  renderInv();
+}
+function removeItem(item) {
+  var i = S.inv.indexOf(item);
+  if (i >= 0) S.inv.splice(i, 1);
+  if (S.sel === item) S.sel = null;
+  renderInv();
+}
+function renderInv() {
+  var inv = $("inv");
+  inv.innerHTML = '<span class="label">🎒 Bag:</span>';
+  if (!S.inv.length) {
+    inv.innerHTML += '<span class="empty-note">empty — for now!</span>';
+    return;
+  }
+  S.inv.forEach(function (item) {
+    var d = document.createElement("div");
+    d.className = "slot" + (S.sel === item ? " sel" : "");
+    d.setAttribute("data-item", item);
+    d.innerHTML = '<div class="ic">' + ITEMS[item].icon + '</div><div class="nm">' + ITEMS[item].name + "</div>";
+    d.title = ITEMS[item].name;
+    d.addEventListener("click", function () {
+      S.sel = (S.sel === item) ? null : item;
+      renderInv();
+      if (S.sel) say("Miso readies the " + ITEMS[item].name.toLowerCase() + ". Now click where to use it!");
+    });
+    inv.appendChild(d);
+  });
+}
+
+/* ---------- scenes ---------- */
+function go(scene) {
+  S.scene = scene;
+  ["pier", "alley", "light", "inside"].forEach(function (sc) {
+    $("scene-" + sc).classList.toggle("active", sc === scene);
+  });
+  refresh();
+}
+function refresh() {
+  $("svg-rod").style.display = S.f.rodTaken ? "none" : "";
+  $("svg-bucket").style.display = S.f.bucketTaken ? "none" : "";
+  $("hs-rod").style.display = S.f.rodTaken ? "none" : "";
+  $("hs-bucket").style.display = S.f.bucketTaken ? "none" : "";
+  $("svg-dogfood").style.display = S.f.dogFed ? "" : "none";
+  $("dog-collar").style.display = S.f.keyTaken ? "none" : "";
+  $("door-knob").setAttribute("fill", S.f.doorOpen ? "#ffd97a" : "#8d7bb8");
+  $("svg-oil").style.display = S.f.oilTaken ? "none" : "";
+  $("svg-rust").style.display = S.f.oiled ? "none" : "";
+  $("svg-lid").style.display = S.f.lidOpen ? "none" : "";
+  $("svg-fish").style.display = S.f.lidOpen ? "" : "none";
+  if (S.f.finished) {
+    $("pier-lamp").setAttribute("fill", "#ffe066");
+    $("light-lamp").setAttribute("fill", "#ffe066");
+  }
+}
+function useFail(what) {
+  say("That doesn't work. " + what);
+  S.sel = null; renderInv();
+}
+
+/* ---------- hotspots: the pier ---------- */
+$("hs-rod").addEventListener("click", function () {
+  S.f.rodTaken = true; addItem("rod"); refresh();
+  say(["(Picked up the fishing rod.)", "A fine rod. Slightly chewed. Everything on this pier is slightly chewed."]);
+});
+$("hs-bucket").addEventListener("click", function () {
+  S.f.bucketTaken = true; addItem("bucket"); refresh();
+  say("(Picked up the bucket.) It smells of seaweed and adventure. Mostly seaweed.");
+});
+$("hs-crate").addEventListener("click", function () {
+  say(S.f.fished ? "The crate is empty, apart from a label: 'SARDINES — definitely not a clue.'" :
+                   "An old crate. It smells strongly of sardines. Interesting… the sea below is full of them.");
+});
+$("hs-pelican").addEventListener("click", function () {
+  S.f.pelicanTalks++;
+  if (!S.f.fished) {
+    say(["Captain Beak|Detective! Terrible business. The Moonfish is GONE, and the festival boats come home at moonrise.",
+         "Captain Beak|Whoever took it must have needed the dark… or a very big tank. Try the lighthouse, little cat.",
+         "Miso|First, supplies. A detective fishes before she snoops. (Click the sea with a rod, if I had one…)"]);
+  } else if (!S.f.dogFed) {
+    say(["Captain Beak|Mind Biscuit, the keeper's dog, up by the lighthouse path. Loyal as a brick. Bribable as a toddler.",
+         "Miso|A sardine might negotiate. Noted."]);
+  } else if (!S.f.fishTaken) {
+    say("Captain Beak|The keeper keeps a spare oil can on the shelf inside, if the old crank gives you trouble. It always gives trouble.");
+  } else {
+    say("Captain Beak|That's it! Into the sea with it, detective — gently does it!");
+  }
+});
+$("hs-boat").addEventListener("click", function () {
+  say(S.f.fishTaken ? "The lantern boat waits, dark and hopeful. The sea beside it is the place — release the Moonfish into the water!" :
+                      "The lantern boat. Tonight it should be glowing and full of singing otters. Tonight, it is just… a boat.");
+});
+$("hs-water").addEventListener("click", function () {
+  if (S.sel === "rod") {
+    if (S.f.fished) { say("Miso has caught enough for one case. Probably."); return; }
+    S.f.fished = true; addItem("sardine"); S.sel = null; renderInv();
+    say(["*plip!* … *SPLASH!*", "(Caught a sardine!)", "A plump, smug sardine. Somewhere, a dog is about to have the best day of its life."]);
+  } else if (S.sel === "fish") {
+    releaseFish();
+  } else if (S.sel === "bucket") {
+    say("Miso scoops up some sea water and puts it back. The sea doesn't notice. Buckets are like that.");
+  } else if (S.sel) {
+    useFail("The sea politely declines.");
+  } else {
+    say(S.f.fished ? "The sea sparkles. Something small and silver waves goodbye." :
+                     "The sea. Sardines drift below like tiny silver commas. If only Miso had a fishing rod…");
+  }
+});
+$("nav-pier-alley").addEventListener("click", function () { go("alley"); say("The market alley. It smells of plums, rope and gossip."); });
+
+/* ---------- hotspots: the alley ---------- */
+$("hs-crab").addEventListener("click", function () {
+  S.f.crabTalks++;
+  if (!S.f.dogFed) {
+    say(["Madame Crab|Detective Miso! A word of advice, free of charge — that is how much my advice is worth.",
+         "Madame Crab|Biscuit the dog guards the lighthouse path. He has not moved since Tuesday. He dreams of one thing only.",
+         "Miso|Let me guess. It rhymes with 'car-dine'."]);
+  } else {
+    say("Madame Crab|Biscuit finally moved! The whole alley applauds you. Quietly. We are crabs, applause is complicated.");
+  }
+});
+$("hs-stall").addEventListener("click", function () {
+  say("Plums, pears and one (1) extremely suspicious turnip. None of it is evidence. Miso buys nothing. This time.");
+});
+$("hs-dog").addEventListener("click", function () {
+  if (S.f.dogFed) { say("Biscuit is asleep, dreaming of sardines. A small 'thank you' bubble rises from his nose."); return; }
+  if (S.sel === "sardine") {
+    S.f.dogFed = true; removeItem("sardine"); refresh();
+    say(["Miso offers the sardine. Biscuit inhales it in one (1) bite.",
+         "Biscuit's tail wags so hard he nearly achieves flight. He shuffles aside — and something shiny drops from his collar!",
+         "(Took the brass key!) It was tangled in Biscuit's collar all along. The keeper must have hung it there for safekeeping."]);
+    S.f.keyTaken = true; addItem("key"); refresh();
+  } else if (S.sel) {
+    useFail("Biscuit only has eyes for fish.");
+  } else {
+    say(["Biscuit the dog sits in the middle of the path like a furry roadblock.",
+         "His collar tag reads: 'BISCUIT. IF FOUND, FEED.' Sound advice."]);
+  }
+});
+$("nav-alley-pier").addEventListener("click", function () { go("pier"); });
+$("nav-alley-light").addEventListener("click", function () {
+  if (!S.f.dogFed) { say("Biscuit occupies the entire path. All of it. There is no 'around'. There is only 'through', and 'through' requires a sardine."); return; }
+  go("light"); say("The lighthouse hill. The great lamp is dark, and the door is shut tight.");
+});
+
+/* ---------- hotspots: lighthouse exterior ---------- */
+$("hs-door").addEventListener("click", function () {
+  if (S.f.doorOpen) { S.f.entered = true; go("inside"); say("Inside the lighthouse. Dust, stairs, and — there! A great glass tank, glowing faintly."); return; }
+  if (S.sel === "key") {
+    S.f.doorOpen = true; removeItem("key"); refresh();
+    say(["*click… creeeak*", "The brass key turns! The lighthouse door swings open, smelling of salt and secrets."]);
+  } else if (S.sel) {
+    useFail("The door ignores it completely.");
+  } else {
+    say("Locked. A little brass plate reads: 'KEEPER ONLY. CATS BY APPOINTMENT.' Miso needs a key.");
+  }
+});
+$("hs-window").addEventListener("click", function () {
+  say(S.f.doorOpen ? "Through the window: a tank, a crank, and a great deal of dust." :
+                     "Miso peers in. Something big and glassy glints inside. Something in it is glowing… faintly.");
+});
+$("hs-bush").addEventListener("click", function () {
+  say("Miso sniffs the flowers. A bee gives a statement: 'Bzz.' It is not helpful, but it is honest.");
+});
+$("nav-light-alley").addEventListener("click", function () { go("alley"); });
+
+/* ---------- hotspots: lighthouse interior ---------- */
+$("hs-shelf").addEventListener("click", function () {
+  if (S.f.oilTaken) { say("A logbook, two jars of jam (1998, do not open) and dust. Nothing else useful."); return; }
+  S.f.oilTaken = true; addItem("oil"); refresh();
+  say(["(Took the oil can.)", "Keeper's supplies: jam, logbooks, and one trusty can of oil. For the crank, presumably. Everything here is 'for the crank'."]);
+});
+$("hs-crank").addEventListener("click", function () {
+  if (S.f.lidOpen) { say("The crank has done its duty. The tank lid hangs open like a yawn."); return; }
+  if (S.sel === "oil") {
+    if (S.f.oiled) { say("It is already dripping with oil. Any more and it will need a bath."); return; }
+    S.f.oiled = true; removeItem("oil"); refresh();
+    say("*squeak-squirt!* The rust gives up. The crank gleams, ready to turn.");
+    return;
+  }
+  if (S.sel) { useFail("The crank wants oil, not that."); return; }
+  if (!S.f.oiled) {
+    say(["Miso pulls the crank. *SCREEE—* Nothing. It is rusted solid.",
+         "It needs oil. The keeper must keep some nearby — a shelf, perhaps. (Pelicans know these things.)"]);
+  } else {
+    S.f.lidOpen = true; refresh();
+    say(["Miso turns the crank — *clank, clank, CLUNK!*",
+         "The tank lid swings open… and there it is. Round, golden and glowing: THE MOONFISH!",
+         "Moonfish|…blub. (Translation: 'About time.')"]);
+  }
+});
+$("hs-tank").addEventListener("click", function () {
+  if (S.f.fishTaken) { say("The empty tank drips quietly. Somewhere below, the sea is about to get its light back."); return; }
+  if (!S.f.lidOpen) {
+    say("The great tank. Behind the glass, a round golden shape glows in the gloom — the Moonfish! But the lid is shut fast, worked by that old crank.");
+    return;
+  }
+  if (S.sel === "bucket") {
+    S.f.fishTaken = true; removeItem("bucket"); addItem("fish"); S.sel = null; renderInv(); refresh();
+    say(["Miso lowers the bucket. The Moonfish hops in with undignified enthusiasm.",
+         "(Got the Moonfish — safely sloshing in the bucket!)",
+         "Now: back to the pier, and into the sea with it. Gently!"]);
+  } else if (S.sel) {
+    useFail("The Moonfish stares at it. Unimpressed.");
+  } else {
+    say("The Moonfish bumps the glass: *bonk.* It cannot be carried in bare paws — Miso needs a container. A bucket, say.");
+  }
+});
+$("hs-moonwin").addEventListener("click", function () {
+  say("Through the round window, the moon is rising over a dark harbour. Not for long, if Miso can help it.");
+});
+$("nav-inside-light").addEventListener("click", function () { go("light"); });
+
+/* ---------- the ending ---------- */
+function releaseFish() {
+  S.f.finished = true; removeItem("fish"); S.sel = null; renderInv(); refresh();
+  say(["Miso tips the bucket. The Moonfish slips into the waves —",
+       "— and the whole harbour BLOOMS with light!"]);
+  setTimeout(function () { $("ending").classList.add("show"); }, 900);
+}
+
+/* ---------- hints ---------- */
+function hint() {
+  queue = []; // hints interrupt: a stuck player wants the answer NOW
+  var f = S.f, t;
+  if (f.finished) t = "Case closed! The harbour glows, the lantern boats are home, and Miso has earned a very long nap.";
+  else if (f.fishTaken) t = "Take the Moonfish back to the PIER (⬅ ⬅), select the MOONFISH in your bag, and click the SEA to set it free.";
+  else if (f.lidOpen) t = "The Moonfish is in the open tank! Use the BUCKET on the TANK to scoop it up. (No bucket? It's on the pier.)";
+  else if (f.oiled) t = "The crank is oiled — just click the CRANK to turn it and open the tank.";
+  else if (f.entered || S.scene === "inside") t = "Look around: the SHELF has the keeper's oil can. The CRANK opens the tank lid, but it's rusted solid…";
+  else if (f.doorOpen) t = "The door is open — click it to go inside the lighthouse.";
+  else if (f.keyTaken) t = "Use the BRASS KEY on the lighthouse DOOR (alley ➜).";
+  else if (f.dogFed) t = "Biscuit dropped his collar key… wait, it's already in your bag! Head to the lighthouse (alley ➜).";
+  else if (has("sardine")) t = "Give the SARDINE to the round dog blocking the alley's far end (pier ➜). Select the sardine, then click the dog.";
+  else if (f.rodTaken) t = "Use the FISHING ROD on the SEA at the pier: select the rod in your bag, then click the water.";
+  else t = "Start at the pier: pick up the FISHING ROD leaning on the crate, and the BUCKET. Then have a chat with Captain Beak.";
+  say("💡 " + t);
+}
+$("hintBtn").addEventListener("click", hint);
+
+/* ---------- start / restart ---------- */
+function startGame() {
+  resetState();
+  renderInv();
+  go("pier");
+  $("intro").classList.remove("show");
+  $("ending").classList.remove("show");
+  queue = [];
+  say(["Miso|The Moonfish is missing, the festival is tonight, and I am the detective. Let's sniff around.",
+       "Miso|(Click the rod and the bucket to pick them up. Click Captain Beak to talk.)"]);
+}
+$("startBtn").addEventListener("click", startGame);
+$("restartBtn").addEventListener("click", startGame);
+$("againBtn").addEventListener("click", startGame);
+
+renderInv();
+refresh();
+</script>
+</body>
+</html>
